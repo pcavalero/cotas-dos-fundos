@@ -1,0 +1,41 @@
+# Lê os informes da CVM e publica os arquivos, de terça a sábado: a CVM atualiza
+# às 8h com o que recebeu até a véspera. Se algo falha, fica no ar a versão anterior.
+name: Publicar cotas
+on:
+  schedule:
+    - cron: "30 12 * * 2-6"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: publicar
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: trabalho
+          key: meses-${{ github.run_id }}
+          restore-keys: meses-
+      - run: python3 -I gerar.py saida trabalho
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: saida
+      - id: site
+        uses: actions/deploy-pages@v4
+      # O GitHub desliga a rotina de um repositório parado por 60 dias.
+      - name: Registrar o mês
+        run: |
+          date +%Y-%m > ultimo-mes.txt
+          git add ultimo-mes.txt
+          git diff --cached --quiet && exit 0
+          git -c user.name="rotina" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Cotas de $(cat ultimo-mes.txt)"
+          git push
